@@ -107,3 +107,61 @@ class TestSendImageToChat:
         mock_send_key.assert_called()
         # Return was pressed
         mock_press_return.assert_called_once()
+
+
+from fastapi.testclient import TestClient
+from wechat_mcp.api_server import app
+
+client = TestClient(app)
+
+
+class TestSendImageEndpoint:
+    @patch("wechat_mcp.api_server.send_image_to_chat")
+    @patch("wechat_mcp.api_server.download_image")
+    @patch("wechat_mcp.api_server._ensure_chat_open", return_value=None)
+    def test_send_image_success(self, mock_open, mock_download, mock_send):
+        """POST /send_image with valid URL returns sent=True."""
+        mock_download.return_value = (b"fake-image-bytes", ".jpg")
+
+        resp = client.post("/send_image", json={
+            "chat_name": "TestChat",
+            "image_url": "https://example.com/photo.jpg",
+        })
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["sent"] is True
+        assert body["chat_name"] == "TestChat"
+        mock_download.assert_called_once_with("https://example.com/photo.jpg")
+        mock_send.assert_called_once_with(b"fake-image-bytes")
+
+    @patch("wechat_mcp.api_server._ensure_chat_open")
+    def test_send_image_chat_not_found(self, mock_open):
+        """POST /send_image returns error when chat is not found."""
+        mock_open.return_value = {"error": "Chat not found", "candidates": {}}
+
+        resp = client.post("/send_image", json={
+            "chat_name": "NoSuchChat",
+            "image_url": "https://example.com/photo.jpg",
+        })
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["sent"] is False
+        assert "error" in body
+
+    @patch("wechat_mcp.api_server.download_image")
+    @patch("wechat_mcp.api_server._ensure_chat_open", return_value=None)
+    def test_send_image_bad_format(self, mock_open, mock_download):
+        """POST /send_image returns error for unsupported format."""
+        mock_download.side_effect = ValueError("Unsupported image format: 'image/webp'")
+
+        resp = client.post("/send_image", json={
+            "chat_name": "TestChat",
+            "image_url": "https://example.com/photo.webp",
+        })
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["sent"] is False
+        assert "Unsupported" in body["error"]

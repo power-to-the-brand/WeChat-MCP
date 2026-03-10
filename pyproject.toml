@@ -29,7 +29,9 @@ dependencies = [
     "pyobjc>=12.1",
     "pyobjc-framework-applicationservices>=12.1",
     "pillow>=10.0.0",
-    "mcp[cli]>=1.0.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.34.0",
+    "httpx>=0.27.0",
 ]
 
 [project.urls]
@@ -39,7 +41,7 @@ Issues = "https://github.com/BiboyQG/WeChat-MCP/issues"
 Documentation = "https://github.com/BiboyQG/WeChat-MCP#readme"
 
 [project.scripts]
-wechat-mcp = "wechat_mcp.mcp_server:main"
+wechat-api = "wechat_mcp.api_server:main"
 
 [build-system]
 requires = ["hatchling"]
