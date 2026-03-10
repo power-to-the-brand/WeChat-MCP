@@ -67,3 +67,43 @@ class TestDownloadImage:
         with patch("wechat_mcp.send_image_utils.httpx.get", return_value=fake_response):
             with pytest.raises(Exception, match="404 Not Found"):
                 download_image("https://example.com/missing.jpg")
+
+
+from wechat_mcp.send_image_utils import send_image_to_chat
+
+
+class TestSendImageToChat:
+    @patch("wechat_mcp.send_image_utils.press_return")
+    @patch("wechat_mcp.send_image_utils.send_key_with_modifiers")
+    @patch("wechat_mcp.send_image_utils.find_input_field")
+    @patch("wechat_mcp.send_image_utils.get_wechat_ax_app")
+    @patch("wechat_mcp.send_image_utils.AppKit")
+    def test_send_image_calls_paste_and_return(
+        self, mock_appkit, mock_get_app, mock_find_input, mock_send_key, mock_press_return
+    ):
+        """send_image_to_chat copies image to clipboard, pastes, and presses return."""
+        # Minimal valid 1x1 PNG
+        png_bytes = (
+            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
+            b"\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00"
+            b"\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00\x00\x01\x01\x00"
+            b"\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"
+        )
+        mock_ax_app = MagicMock()
+        mock_get_app.return_value = mock_ax_app
+        mock_input = MagicMock()
+        mock_find_input.return_value = mock_input
+
+        mock_pb = MagicMock()
+        mock_appkit.NSPasteboard.generalPasteboard.return_value = mock_pb
+        mock_ns_image = MagicMock()
+        mock_appkit.NSImage.alloc.return_value.initWithData_.return_value = mock_ns_image
+
+        send_image_to_chat(png_bytes)
+
+        # Clipboard was cleared and image was set
+        mock_pb.clearContents.assert_called_once()
+        # Paste (Cmd+V) was invoked
+        mock_send_key.assert_called()
+        # Return was pressed
+        mock_press_return.assert_called_once()
