@@ -1,8 +1,10 @@
-"""Standalone HTTP API for WeChat message fetch and reply.
+"""Standalone HTTP API for WeChat message fetch, reply, and image sending.
 
-Exposes two endpoints:
+Exposes four endpoints:
   POST /fetch_messages  – fetch recent messages from a chat
   POST /reply_message   – send a reply to a chat
+  POST /send_image      – download an image from a URL and send it to a chat
+  POST /send            – send texts and images in one call (texts first, then images)
 """
 
 from __future__ import annotations
@@ -41,6 +43,12 @@ class ReplyRequest(BaseModel):
 class SendImageRequest(BaseModel):
     chat_name: str
     image_url: str
+
+
+class SendRequest(BaseModel):
+    chat_name: str
+    content: list[str] = Field(default_factory=list)
+    image_urls: list[str] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -143,6 +151,50 @@ def send_image(req: SendImageRequest) -> dict[str, Any]:
     except Exception as exc:
         logger.exception("Error in send_image for chat=%s: %s", req.chat_name, exc)
         return {"error": str(exc), "chat_name": req.chat_name, "sent": False}
+
+
+@app.post("/send")
+def send(req: SendRequest) -> dict[str, Any]:
+    """Send text messages and images to a chat. Texts are sent first, then images."""
+    try:
+        logger.info(
+            "send called for chat=%s, texts=%d, images=%d",
+            req.chat_name, len(req.content), len(req.image_urls),
+        )
+
+        err = _ensure_chat_open(req.chat_name)
+        if err is not None:
+            return {
+                "error": err.get("error"),
+                "chat_name": req.chat_name,
+                "candidates": err.get("candidates", {}),
+                "sent_texts": 0,
+                "sent_images": 0,
+            }
+
+        # Send text messages first
+        for text in req.content:
+            if text.strip():
+                send_message(text)
+                logger.info("Text sent to chat=%s; length=%d", req.chat_name, len(text))
+
+        # Then send images
+        sent_images = []
+        for url in req.image_urls:
+            image_bytes, ext = download_image(url)
+            send_image_to_chat(image_bytes)
+            sent_images.append({"image_url": url, "format": ext, "size_bytes": len(image_bytes)})
+            logger.info("Image sent to chat=%s; url=%s", req.chat_name, url)
+
+        return {
+            "chat_name": req.chat_name,
+            "sent_texts": len([t for t in req.content if t.strip()]),
+            "sent_images": len(sent_images),
+            "images": sent_images,
+        }
+    except Exception as exc:
+        logger.exception("Error in send for chat=%s: %s", req.chat_name, exc)
+        return {"error": str(exc), "chat_name": req.chat_name}
 
 
 # ---------------------------------------------------------------------------
