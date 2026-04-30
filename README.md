@@ -16,7 +16,7 @@ An MCP server that automates WeChat on macOS using the Accessibility API and scr
 
 - 📨 Fetch recent messages from any chat (contact or group)
 - ✍️ Send automated replies based on chat history
-- 📷 Publish text-only Moments posts, with optional draft-only mode
+- � Publish text-only Moments posts, with optional draft-only mode
 - 👥 Add contacts using WeChat ID with configurable privacy
 - 🔍 Smart chat search with exact name matching
 - 🤖 5 specialized Claude Code sub-agents for smart WeChat automation
@@ -99,14 +99,37 @@ codex mcp add wechat-mcp -- uv --directory $(pwd) run wechat-mcp
 
 ```bash
 # Run with default stdio transport
-wechat-mcp --transport stdio
+uv run python -m wechat_mcp.mcp_server --transport stdio
 
 # Run with HTTP transport
-wechat-mcp --transport streamable-http
+uv run python -m wechat_mcp.mcp_server --transport streamable-http
 
 # Run with SSE transport
-wechat-mcp --transport sse
+uv run python -m wechat_mcp.mcp_server --transport sse
 ```
+
+### Standalone HTTP API Server (Non-MCP)
+
+For direct REST API access without an MCP client:
+
+```bash
+# Start the FastAPI server
+uv run python -m wechat_mcp.api_server --port 8000
+
+# With debug logging
+uv run python -m wechat_mcp.api_server --port 8000 --debug
+```
+
+Available endpoints:
+
+| Endpoint               | Description                            |
+| ---------------------- | -------------------------------------- |
+| `POST /fetch_messages` | Fetch recent messages from a chat      |
+| `POST /reply_message`  | Send a text reply to a chat            |
+| `POST /send_image`     | Download an image from URL and send it |
+| `POST /send`           | Send both text and images in one call  |
+
+See [`WHAT_TEK_CHANGED.md`](WHAT_TEK_CHANGED.md) for the rationale behind this addition.
 
 ### Available MCP Tools
 
